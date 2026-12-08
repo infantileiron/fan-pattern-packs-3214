@@ -34,6 +34,67 @@ class FanPatternSearch(unittest.TestCase):
         repeated = apply("record_lookup", payload, RECORDS + [log], POLICY, {})
         self.assertNotIn("changes", repeated)
 
+    def test_copies_keep_the_original_rows_coverage(self):
+        single = evaluate({"text": "团花 quartz"}, RECORDS, POLICY, {})
+        self.assertEqual(single["coverage"], 0.5)
+        copies = evaluate({"text": "团花 quartz " * 4}, RECORDS, POLICY, {})
+        self.assertEqual(copies["coverage"], single["coverage"])
+        richer = evaluate({"text": "团花 quartz 留边"}, RECORDS, POLICY, {})
+        self.assertEqual(richer["coverage"], round(2 / 3, 4))
+
+    def test_strip_items_land_on_exactly_one_side(self):
+        payload = {"strip": "课堂三条", "items": ["团花", "蓝舟", "团花配蓝舟"]}
+        plan = apply("plan_strip", payload, RECORDS, POLICY, {})["response"]
+        self.assertEqual(plan["coverage"], round(1 / 3, 4))
+        self.assertFalse(plan["open"])
+        self.assertEqual([entry["item"] for entry in plan["ready"]], ["团花"])
+        self.assertEqual(plan["ready"][0]["images"], ["FS-100"])
+        pending = {entry["item"]: entry for entry in plan["pending"]}
+        self.assertEqual(set(pending), {"蓝舟", "团花配蓝舟"})
+        self.assertEqual(pending["蓝舟"], {"item": "蓝舟", "unverified": ["蓝舟"]})
+        self.assertEqual(pending["团花配蓝舟"]["motifs"], ["round-floral"])
+        self.assertEqual(pending["团花配蓝舟"]["unverified"], ["蓝舟"])
+        sides = [entry["item"] for entry in plan["ready"] + plan["pending"]]
+        self.assertEqual(sorted(sides), sorted(payload["items"]))
+
+    def test_strip_opens_only_when_over_half_ready(self):
+        half = apply("plan_strip", {"items": ["团花", "蓝舟"]}, RECORDS, POLICY, {})["response"]
+        self.assertEqual((half["coverage"], half["open"]), (0.5, False))
+        over = apply("plan_strip", {"items": ["团花", "留边", "蓝舟"]}, RECORDS, POLICY, {})["response"]
+        self.assertEqual((over["coverage"], over["open"]), (round(2 / 3, 4), True))
+        self.assertEqual(over["ready"][1]["images"], ["FS-100", "FS-180"])
+
+    def test_verified_motif_without_base_image_stays_pending(self):
+        plan = apply("plan_strip", {"items": ["不对称", "团花"]}, RECORDS, POLICY, {})["response"]
+        pending = {entry["item"]: entry for entry in plan["pending"]}
+        self.assertEqual(pending["不对称"],
+                         {"item": "不对称", "motifs": ["broken-symmetry"], "missing_images": ["broken-symmetry"]})
+        self.assertEqual((plan["coverage"], plan["open"]), (0.5, False))
+
+    def test_strip_plan_is_idempotent_and_registers_clues(self):
+        payload = {"strip": "课堂三条", "items": ["团花", "蓝舟", "团花配蓝舟"]}
+        first = apply("plan_strip", payload, RECORDS, POLICY, {})
+        log = first["changes"][0]
+        self.assertEqual(log["unverified"], ["蓝舟"])
+        self.assertEqual(log["pending"], ["蓝舟", "团花配蓝舟"])
+        repeated = apply("plan_strip", payload, RECORDS + [log], POLICY, {})
+        self.assertNotIn("changes", repeated)
+
+    def test_strip_rejects_bad_item_lists(self):
+        for items in (None, [], ["团花"] * 25, ["", "团花"], ["团花", 7]):
+            with self.subTest(items=items), self.assertRaises(ValueError):
+                apply("plan_strip", {"items": items}, RECORDS, POLICY, {})
+
+    def test_lone_word_alias_must_be_distinctive(self):
+        context = {"role": "editor"}
+        with self.assertRaises(ValueError):
+            apply("approve_alias", {"term": "reserved-edge", "alias": "ab"}, RECORDS, POLICY, context)
+        result = apply("approve_alias", {"term": "reserved-edge", "alias": "quartz"}, RECORDS, POLICY, context)
+        self.assertTrue(result["response"]["changed"])
+        after = evaluate({"text": "团花 quartz"}, RECORDS, result["policy"], {})
+        self.assertEqual(after["uncovered"], [])
+        self.assertEqual(after["coverage"], 1.0)
+
     def test_alias_conflict_and_activation(self):
         context = {"role": "editor"}
         with self.assertRaises(ValueError):

@@ -3,7 +3,8 @@ import unicodedata
 
 
 PARTS = re.compile(r"[a-z0-9]+|[\u3400-\u9fff]+")
-STOP_WORDS = {"a", "and", "for", "reference", "fan", "of", "the", "find"}
+# “配”是合画连接词（团花配蓝舟），与 and 一样不占画项分量。
+STOP_WORDS = {"a", "and", "for", "reference", "fan", "of", "the", "find", "\u914d"}
 
 
 def normalize(raw):

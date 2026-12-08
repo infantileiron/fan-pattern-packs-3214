@@ -112,8 +112,29 @@
         "tests/test_domain.py::FanPatternSearch.test_longest_alias_recognized",
         "tests/test_domain.py::FanPatternSearch.test_restricted_motif_never_leaked",
         "tests/test_domain.py::FanPatternSearch.test_coverage_and_idempotent_lookup",
+        "tests/test_domain.py::FanPatternSearch.test_copies_keep_the_original_rows_coverage",
+        "tests/test_domain.py::FanPatternSearch.test_strip_items_land_on_exactly_one_side",
+        "tests/test_domain.py::FanPatternSearch.test_strip_opens_only_when_over_half_ready",
+        "tests/test_domain.py::FanPatternSearch.test_verified_motif_without_base_image_stays_pending",
+        "tests/test_domain.py::FanPatternSearch.test_strip_plan_is_idempotent_and_registers_clues",
+        "tests/test_domain.py::FanPatternSearch.test_strip_rejects_bad_item_lists",
+        "tests/test_domain.py::FanPatternSearch.test_lone_word_alias_must_be_distinctive",
         "tests/test_domain.py::FanPatternSearch.test_alias_conflict_and_activation",
         "tests/test_domain.py::FanPatternSearch.test_stricter_policy_and_material"
+      ]
+    },
+    {
+      "name": "词表切换与并发寻图",
+      "paths": [
+        "app/search.py",
+        "app/domain/lexicon.py"
+      ],
+      "tests": [
+        "tests/test_switch.py::LexiconSwitchTests.test_failed_switch_keeps_old_words",
+        "tests/test_switch.py::LexiconSwitchTests.test_switch_recognizes_quartz_as_reserved_edge",
+        "tests/test_switch.py::LexiconSwitchTests.test_switch_retry_does_not_swap_twice",
+        "tests/test_switch.py::LexiconSwitchTests.test_reads_never_mix_old_and_new_words",
+        "tests/test_performance.py::SearchPerformanceTests.test_lookup_p95_within_budget"
       ]
     }
   ],
@@ -153,6 +174,26 @@
     {
       "risk": "游标翻页期间的新变化打乱当前批次复核",
       "test": "tests/test_deltas.py::DeltaTests.test_page_bounds_do_not_move_with_new_writes"
+    },
+    {
+      "risk": "抄本重复计数让同一行的覆盖率被抬高",
+      "test": "tests/test_domain.py::FanPatternSearch.test_copies_keep_the_original_rows_coverage"
+    },
+    {
+      "risk": "合画画项被拆计分量，单一项归到两边",
+      "test": "tests/test_domain.py::FanPatternSearch.test_strip_items_land_on_exactly_one_side"
+    },
+    {
+      "risk": "切换词表期间读到新旧混杂的寻图结果",
+      "test": "tests/test_switch.py::LexiconSwitchTests.test_reads_never_mix_old_and_new_words"
+    },
+    {
+      "risk": "发布重试导致重复换版",
+      "test": "tests/test_switch.py::LexiconSwitchTests.test_switch_retry_does_not_swap_twice"
+    },
+    {
+      "risk": "千图并发寻图超出时延预算",
+      "test": "tests/test_performance.py::SearchPerformanceTests.test_lookup_p95_within_budget"
     }
   ]
 }

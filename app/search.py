@@ -1,10 +1,30 @@
+from threading import Lock
+
 from app.domain.contracts import DEMOS
 from app.domain.engine import evaluate
 from app.errors import BusinessError, Missing
 from app.jsoncodec import dump, object_value
 from app.policies import get
-from app.postings import lookup
 from app.releases import active, checked_snapshot
+
+# 已校验的发布快照按 (generation, checksum) 缓存：发布内容不可变，
+# 命中缓存等价于重新读取并校验同一份快照，千图寻图不必每次重放全部文档。
+_SNAPSHOT_LIMIT = 8
+_snapshots = {}
+_snapshots_lock = Lock()
+
+
+def _verified_rows(db, current):
+    key = (current["generation"], current["checksum"])
+    with _snapshots_lock:
+        rows = _snapshots.get(key)
+    if rows is None:
+        rows = [body for _, _, body in checked_snapshot(db, current)]
+        with _snapshots_lock:
+            while len(_snapshots) >= _SNAPSHOT_LIMIT:
+                _snapshots.pop(next(iter(_snapshots)))
+            _snapshots[key] = rows
+    return rows
 
 
 def context_for(actor, current, query):
@@ -36,13 +56,9 @@ def live_search(db, query, actor):
     current = active(db)
     if current is None:
         raise Missing("Publish a catalog before searching")
-    rows = checked_snapshot(db, current)
     policy = get(db, current["revision"])
     context = context_for(actor, current, query)
-    label = query.get("text", "") or ""
-    if isinstance(label, str):
-        context["lexical_ids"] = lookup(db, current["generation"], label)
-    result = execute(query, [body for _, _, body in rows], policy, context)
+    result = execute(query, _verified_rows(db, current), policy, context)
     return {**result, "generation": current["generation"], "revision": current["revision"],
             "snapshot": current["checksum"]}
 
